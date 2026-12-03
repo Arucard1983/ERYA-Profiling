@@ -2,6 +2,8 @@
 #define SPECIALFUNCTIONSLIBRARY_H_INCLUDED
 #include "ERYAProfiling.h"
 #include <cmath>
+#include <vector>
+#include <algorithm>
 
 
 // Hermite polynomial
@@ -132,5 +134,31 @@ class DiracFunction
  double GetDiracMinimum(){return 0;};
  double GetDiracMaximum(){return 0;};
 };
+
+// Exact Vavilov Distribution (Schorr & Kolbig / CERNLIB G115 algorithm)
+class VavilovFunction
+{
+private:
+    double VavilovStep, VavilovMinimum, VavilovMaximum;
+    double VXi, VBeta, VK, VDEM;
+    double T0, T1, T, Omega, X0;
+    std::vector<double> A;
+    std::vector<double> B;
+    int NTerms;
+    void InitFourier(double kappa, double beta2);
+    double VavilovPDF(double lambda_L) const;
+
+public:
+    VavilovFunction() : VavilovStep(0), VavilovMinimum(0), VavilovMaximum(0),
+                        VXi(0), VBeta(0), VK(0), VDEM(0),
+                        T0(0), T1(0), T(0), Omega(0), X0(0), NTerms(0) {};
+    void SetVavilovStep(double xi, double beta, double k, double DEM, unsigned int numberstep, bool TrimNegative);
+    double GetVavilovStep() const { return VavilovStep; };
+    double GetVavilovMinimum() const { return VavilovMinimum; };
+    double GetVavilovMaximum() const { return VavilovMaximum; };
+    double GetValue(double AtEnergy) const;
+};
+    
+
 
 #endif // SPECIALFUNCTIONSLIBRARY_H_INCLUDED

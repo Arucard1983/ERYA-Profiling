@@ -2648,7 +2648,7 @@ dialogERYAProfilingAdvanced::dialogERYAProfilingAdvanced( wxWindow* parent, wxWi
 	labelMode->Wrap( -1 );
 	sizerERYAProfilingSettings->Add( labelMode, 0, wxALL, 5 );
 
-	wxString choiceModeChoices[] = { wxT("Bohr Model"), wxT("Vavilov Model"), wxT("Gaussian Only") };
+	wxString choiceModeChoices[] = { wxT("Bohr Model"), wxT("Vavilov Model"), wxT("Gaussian Only"), wxT("Pure Vavilov") };
 	int choiceModeNChoices = sizeof( choiceModeChoices ) / sizeof( wxString );
 	choiceMode = new wxChoice( this, wxID_ANY, wxDefaultPosition, wxDefaultSize, choiceModeNChoices, choiceModeChoices, 0 );
 	choiceMode->SetSelection( 1 );

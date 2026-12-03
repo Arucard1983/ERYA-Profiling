@@ -348,189 +348,162 @@ double PhysicsDistribution::GetThermalDoppler(double AtEnergy, double TargetMola
  return AverageDopplerEnergy; //Requires to store the last value on certain calculations
 }
 
-// Set the total distribution, making the convolution of the thermal distribution with the straggling, that requires the following new parameters
-bool PhysicsDistribution::SetDistribution(double xi, double beta, double k, double DEM, double VEM, unsigned int Gauss, unsigned int Moyal, unsigned int Edgeworth, unsigned int Airy, unsigned int Landau, bool StrictGaussian)
+bool PhysicsDistribution::SetDistribution(double xi, double beta, double k, double DEM, double VEM, unsigned int Gauss, unsigned int Moyal, unsigned int Edgeworth, unsigned int Airy, unsigned int Landau, bool StrictGaussian, bool PureVavilov)
 {
- // The thermal distribution is always Gaussian, but if the variance are zero, then collapse to a Dirac's delta.
- double ThermalVariance = std::sqrt(AverageBeamResolution*AverageBeamResolution/5.546 + AverageDopplerEnergy * AverageDopplerEnergy/5.546);
- unsigned int VarianceMode;
- if(std::abs(ThermalVariance)<1e-9)
- {
-  ThermalDirac = DiracFunction();
-  ThermalStep = ThermalDirac.GetDiracStep();
-  ThermalMinimum = ThermalDirac.GetDiracMinimum();
-  ThermalMaximum = ThermalDirac.GetDiracMaximum();
-  VarianceMode = 0;
- }
- else
- {
-  ThermalFunction = GaussFunction();
-  ThermalFunction.SetGaussStep(0.0,ThermalVariance,Gauss,false);
-  ThermalStep = ThermalFunction.GetGaussStep();
-  ThermalMinimum = ThermalFunction.GetGaussMinimum();
-  ThermalMaximum = ThermalFunction.GetGaussMaximum();
-  VarianceMode = 6;
- }
- // The second distribution depends from the actual value of k-factor
-  if (StrictGaussian) // Applies the Gaussian Distribution for k>0
-  {
-    if(k==0) //happens on first layer.
+    // 1. Distribuição Térmica + Resolução do Feixe (sempre Gaussiana ou Delta de Dirac)
+    double ThermalVariance = std::sqrt((AverageBeamResolution * AverageBeamResolution + AverageDopplerEnergy * AverageDopplerEnergy) / 5.546);
+    unsigned int VarianceMode = 0;
+
+    if (std::abs(ThermalVariance) < 1e-9)
     {
-    StraggDirac = DiracFunction();
-    StraggStep = StraggDirac.GetDiracStep();
-    StraggMaximum = StraggDirac.GetDiracMaximum();
-    StraggMinimum = StraggDirac.GetDiracMinimum();
-    PDMode = 0 + VarianceMode;
-    return true;
+        ThermalDirac = DiracFunction();
+        ThermalStep = ThermalDirac.GetDiracStep();
+        ThermalMinimum = ThermalDirac.GetDiracMinimum();
+        ThermalMaximum = ThermalDirac.GetDiracMaximum();
+        VarianceMode = 0;
     }
     else
     {
-      //Gauss Distribution
-     if (VEM <= 0) //It collapses to a Dirac's Delta
-     {
-     StraggDirac = DiracFunction();
-     StraggStep = StraggDirac.GetDiracStep();
-     StraggMaximum = StraggDirac.GetDiracMaximum();
-     StraggMinimum = StraggDirac.GetDiracMinimum();
-     PDMode = 0 + VarianceMode;
-     return true;
-     }
-     else
-     {
-     StraggGauss = GaussFunction();
-     StraggGauss.SetGaussStep(DEM,VEM,Gauss,false);
-     StraggStep = StraggGauss.GetGaussStep();
-     StraggMaximum = StraggGauss.GetGaussMaximum();
-     StraggMinimum = StraggGauss.GetGaussMinimum();
-     PDMode = 5 + VarianceMode;
-     return true;
-     }
+        ThermalFunction = GaussFunction();
+        ThermalFunction.SetGaussStep(0.0, ThermalVariance, Gauss, false);
+        ThermalStep = ThermalFunction.GetGaussStep();
+        ThermalMinimum = ThermalFunction.GetGaussMinimum();
+        ThermalMaximum = ThermalFunction.GetGaussMaximum();
+        VarianceMode = 6;
     }
-  }
-  else
-  {
-   if(k==0) //happens on first layer.
-   {
-    StraggDirac = DiracFunction();
-    StraggStep = StraggDirac.GetDiracStep();
-    StraggMaximum = StraggDirac.GetDiracMaximum();
-    StraggMinimum = StraggDirac.GetDiracMinimum();
-    PDMode = 0 + VarianceMode;
-    return true;
-   }
-   else if(k>0 && k<0.02) //Landau Distribution
-   {
-    StraggLandau = LandauFunction();
-    StraggLandau.SetLandauStep(xi,beta,k,DEM,Landau,true);
-    StraggStep = StraggLandau.GetLandauStep();
-    StraggMaximum = StraggLandau.GetLandauMaximum();
-    StraggMinimum = StraggLandau.GetLandauMinimum();
-    PDMode = 1 + VarianceMode;
-    return true;
-   }
-   else if(k>=0.02 && k<0.02) //Vavilov-Moyal Distribution
-   {
-    StraggMoyal = VavilovMoyalFunction();
-    StraggMoyal.SetMoyalStep(xi,beta,k,DEM,Moyal,false);
-    StraggStep = StraggMoyal.GetMoyalStep();
-    StraggMaximum = StraggMoyal.GetMoyalMaximum();
-    StraggMinimum = StraggMoyal.GetMoyalMinimum();
-    PDMode = 2 + VarianceMode;
-    return true;
-   }
-   else if(k>=0.02 && k<0.02) //Vavilov-Airy Distribution with linear correction
-   {
-    double kmin=0.21;
-    double kmax=0.34;
-    double lmin=0.34;
-    double lmax=0.34;
-    double kslope=(lmax-lmin)/(kmax-kmin);
-    StraggAiry = VavilovAiryFunction();
-    StraggAiry.SetAiryStep(xi,beta,lmin+(k-kmin)*kslope,DEM,Airy,false);
-    StraggStep = StraggAiry.GetAiryStep();
-    StraggMaximum = StraggAiry.GetAiryMaximum();
-    StraggMinimum = StraggAiry.GetAiryMinimum();
-    PDMode = 3 + VarianceMode;
-    return true;
-   }
-   else if(k>=0.02 && k<22.00) //Vavilov-Airy Distribution
-   {
-    StraggAiry = VavilovAiryFunction();
-    StraggAiry.SetAiryStep(xi,beta,k,DEM,Airy,false);
-    StraggStep = StraggAiry.GetAiryStep();
-    StraggMaximum = StraggAiry.GetAiryMaximum();
-    StraggMinimum = StraggAiry.GetAiryMinimum();
-    PDMode = 3 + VarianceMode;
-    return true;
-   }
-   else if(k>=22.00 && k<22.00) //Vavilov-Edgeworth Distribution
-   {
-    StraggEdgeworth = VavilovEdgeworthFunction();
-    StraggEdgeworth.SetEdgeworthStep(xi,beta,k,DEM,Edgeworth,false);
-    StraggStep = StraggEdgeworth.GetEdgeworthStep();
-    StraggMaximum = StraggEdgeworth.GetEdgeworthMaximum();
-    StraggMinimum = StraggEdgeworth.GetEdgeworthMinimum();
-    PDMode = 4 + VarianceMode;
-    return true;
-   }
-   else
-   {
-    //Gauss Distribution
-    if (VEM <= 0) //It collapses to a Dirac's Delta
+
+    // Helper lambda para colapsar para Delta de Dirac (primeira camada ou variância nula)
+    auto SetDiracStraggling = [&]() -> bool {
+        StraggDirac = DiracFunction();
+        StraggStep = StraggDirac.GetDiracStep();
+        StraggMaximum = StraggDirac.GetDiracMaximum();
+        StraggMinimum = StraggDirac.GetDiracMinimum();
+        PDMode = 0 + VarianceMode;
+        return true;
+    };
+
+    // Helper lambda para Gaussiana
+    auto SetGaussStraggling = [&]() -> bool {
+        if (VEM <= 0.0) return SetDiracStraggling();
+        StraggGauss = GaussFunction();
+        StraggGauss.SetGaussStep(DEM, VEM, Gauss, false);
+        StraggStep = StraggGauss.GetGaussStep();
+        StraggMaximum = StraggGauss.GetGaussMaximum();
+        StraggMinimum = StraggGauss.GetGaussMinimum();
+        PDMode = 5 + VarianceMode;
+        return true;
+    };
+
+    // 2. Seleção do Modelo de Straggling
+    if (k <= 0.0)
     {
-     StraggDirac = DiracFunction();
-     StraggStep = StraggDirac.GetDiracStep();
-     StraggMaximum = StraggDirac.GetDiracMaximum();
-     StraggMinimum = StraggDirac.GetDiracMinimum();
-     PDMode = 0 + VarianceMode;
-     return true;
+        return SetDiracStraggling();
+    }
+
+    if (StrictGaussian) // Modo 2: Gaussian Only
+    {
+        return SetGaussStraggling();
+    }
+
+    if (PureVavilov) // Modo 3: Pure Vavilov (Schorr & Kolbig + limites assintóticos)
+    {
+        if (k < 0.01) // Limite assimptótico inferior: Landau
+        {
+            StraggLandau = LandauFunction();
+            StraggLandau.SetLandauStep(xi, beta, k, DEM, Landau, true);
+            StraggStep = StraggLandau.GetLandauStep();
+            StraggMaximum = StraggLandau.GetLandauMaximum();
+            StraggMinimum = StraggLandau.GetLandauMinimum();
+            PDMode = 1 + VarianceMode;
+            return true;
+        }
+        else if (k <= 10.0) // Vavilov Exata (usa Airy como pontos por unidade de lambda)
+        {
+            StraggVavilov = VavilovFunction();
+            StraggVavilov.SetVavilovStep(xi, beta, k, DEM, Airy, false);
+            StraggStep = StraggVavilov.GetVavilovStep();
+            StraggMaximum = StraggVavilov.GetVavilovMaximum();
+            StraggMinimum = StraggVavilov.GetVavilovMinimum();
+            PDMode = 12 + VarianceMode; // PDMode 12 (sem térmica) ou 18 (com térmica)
+            return true;
+        }
+        else // Limite assimptótico superior (k > 10): Gaussiana
+        {
+            return SetGaussStraggling();
+        }
+    }
+
+    // Modos 0 e 1: Modelos Originais do ERYA (Landau / Moyal / Airy / Edgeworth / Gauss)
+    if (k < 0.02)
+    {
+        StraggLandau = LandauFunction();
+        StraggLandau.SetLandauStep(xi, beta, k, DEM, Landau, true);
+        StraggStep = StraggLandau.GetLandauStep();
+        StraggMaximum = StraggLandau.GetLandauMaximum();
+        StraggMinimum = StraggLandau.GetLandauMinimum();
+        PDMode = 1 + VarianceMode;
+        return true;
+    }
+    else if (k < 0.31)
+    {
+        StraggMoyal = VavilovMoyalFunction();
+        StraggMoyal.SetMoyalStep(xi, beta, k, DEM, Moyal, false);
+        StraggStep = StraggMoyal.GetMoyalStep();
+        StraggMaximum = StraggMoyal.GetMoyalMaximum();
+        StraggMinimum = StraggMoyal.GetMoyalMinimum();
+        PDMode = 2 + VarianceMode;
+        return true;
+    }
+    else if (k < 10.0)
+    {
+        StraggAiry = VavilovAiryFunction();
+        StraggAiry.SetAiryStep(xi, beta, k, DEM, Airy, false);
+        StraggStep = StraggAiry.GetAiryStep();
+        StraggMaximum = StraggAiry.GetAiryMaximum();
+        StraggMinimum = StraggAiry.GetAiryMinimum();
+        PDMode = 3 + VarianceMode;
+        return true;
+    }
+    else if (k < 22.0)
+    {
+        StraggEdgeworth = VavilovEdgeworthFunction();
+        StraggEdgeworth.SetEdgeworthStep(xi, beta, k, DEM, Edgeworth, false);
+        StraggStep = StraggEdgeworth.GetEdgeworthStep();
+        StraggMaximum = StraggEdgeworth.GetEdgeworthMaximum();
+        StraggMinimum = StraggEdgeworth.GetEdgeworthMinimum();
+        PDMode = 4 + VarianceMode;
+        return true;
     }
     else
     {
-     StraggGauss = GaussFunction();
-     StraggGauss.SetGaussStep(DEM,VEM,Gauss,false);
-     StraggStep = StraggGauss.GetGaussStep();
-     StraggMaximum = StraggGauss.GetGaussMaximum();
-     StraggMinimum = StraggGauss.GetGaussMinimum();
-     PDMode = 5 + VarianceMode;
-     return true;
+        return SetGaussStraggling();
     }
-   }
-  }
-  return false;
 }
 
 
 // Get the distribution at an certain point
 double PhysicsDistribution::GetValue(double StraggEnergy, double ThermalEnergy)
 {
-  if(PDMode ==0)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggDirac.GetValue(StraggEnergy);
-  if(PDMode ==1)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggLandau.GetValue(StraggEnergy);
-  if(PDMode ==2)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggMoyal.GetValue(StraggEnergy);
-  if(PDMode ==3)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggAiry.GetValue(StraggEnergy);
-  if(PDMode ==4)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggEdgeworth.GetValue(StraggEnergy);
-  if(PDMode ==5)
-   return ThermalDirac.GetValue(ThermalEnergy) * StraggGauss.GetValue(StraggEnergy);
-  if(PDMode ==6)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggDirac.GetValue(StraggEnergy);
-  if(PDMode ==7)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggLandau.GetValue(StraggEnergy);
-  if(PDMode ==8)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggMoyal.GetValue(StraggEnergy);
-  if(PDMode ==9)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggAiry.GetValue(StraggEnergy);
-  if(PDMode ==10)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggEdgeworth.GetValue(StraggEnergy);
-  if(PDMode ==11)
-   return ThermalFunction.GetValue(ThermalEnergy) * StraggGauss.GetValue(StraggEnergy);
-  else
-   return 0;
+    switch (PDMode)
+    {
+        case 0:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggDirac.GetValue(StraggEnergy);
+        case 1:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggLandau.GetValue(StraggEnergy);
+        case 2:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggMoyal.GetValue(StraggEnergy);
+        case 3:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggAiry.GetValue(StraggEnergy);
+        case 4:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggEdgeworth.GetValue(StraggEnergy);
+        case 5:  return ThermalDirac.GetValue(ThermalEnergy)    * StraggGauss.GetValue(StraggEnergy);
+        case 6:  return ThermalFunction.GetValue(ThermalEnergy) * StraggDirac.GetValue(StraggEnergy);
+        case 7:  return ThermalFunction.GetValue(ThermalEnergy) * StraggLandau.GetValue(StraggEnergy);
+        case 8:  return ThermalFunction.GetValue(ThermalEnergy) * StraggMoyal.GetValue(StraggEnergy);
+        case 9:  return ThermalFunction.GetValue(ThermalEnergy) * StraggAiry.GetValue(StraggEnergy);
+        case 10: return ThermalFunction.GetValue(ThermalEnergy) * StraggEdgeworth.GetValue(StraggEnergy);
+        case 11: return ThermalFunction.GetValue(ThermalEnergy) * StraggGauss.GetValue(StraggEnergy);
+        case 12: return ThermalDirac.GetValue(ThermalEnergy)    * StraggVavilov.GetValue(StraggEnergy);
+        case 18: return ThermalFunction.GetValue(ThermalEnergy) * StraggVavilov.GetValue(StraggEnergy);
+        default: return 0.0;
+    }
 }
+
 
 // Detector Default Constructor
 Detector::Detector(DetectorParameters DetectorSetup)
@@ -1311,56 +1284,56 @@ Yield::Yield(int ElementID, double Charge, double Efficiency, double Step, doubl
 // Evaluate Z = int(f_T (E) f_S(S-E) sigma(S+DEM+EM),E,S)
 double Yield::SigmaDistributionConvolution(int LayerNumber, double Energy)
 {
- //Implements a double numerical integration using the Simpson method
- double DDT = ElementDistribution.GetThermalStep();
- double DDS = ElementDistribution.GetStraggStep();
- double DTmin = ElementDistribution.GetThermalMin();
- double DTmax = ElementDistribution.GetThermalMax();
- double DSmin = ElementDistribution.GetStraggMin();
- double DSmax = ElementDistribution.GetStraggMax();
- // Set the number of integration steps
- unsigned int Tsteps = std::abs(DTmax-DTmin)<1e-9 ? 0 : std::floor(std::abs((DTmax-DTmin)/(DDT)));
- unsigned int Ssteps = std::abs(DSmax-DSmin)<1e-9 ? 0 : std::floor(std::abs((DSmax-DSmin)/(DDS)));
- // Fixes the convolution integration domain
- double Tmin = DTmin + DSmin;
- double Tmax = DTmax + DSmax;
- double Smin = DTmin + DSmin;
- double Smax = DTmax + DSmax;
- double DT = std::abs(DTmax-DTmin)<1e-9 ? DDT : DDT*(Tmax - Tmin)/(DTmax-DTmin);
- double DS = std::abs(DSmax-DSmin)<1e-9 ? DDS : DDS*(Smax - Smin)/(DSmax-DSmin);
- if(Tsteps==0)
- {
-  Tmin = 0;
-  Tmax = 0;
- }
- if(Ssteps==0)
- {
-  Smin = 0;
-  Smax = 0;
- }
- // Evaluate the integral itself, including the renormalization integral.
- double DoubleSimpsonSum = 0;
- double RenormalizationSum = 0;
- for(unsigned int i=0; i<=Ssteps; i++)
- {
-   for(unsigned int j=0; j<=Tsteps; j++)
-   {
-     double S = Smin + i * DS ;
-     double T = Tmin + j * DT ;
-     double LocalStoppingPower = LocalSample.Item(LayerNumber).EvaluateBragg(Energy);
-     double LocalDistribution = ElementDistribution.GetValue(S-T,T);
-      DoubleSimpsonSum = DoubleSimpsonSum + LocalDistribution * this->EvaluateSigma(LayerNumber,Energy-S) / LocalStoppingPower;
-      RenormalizationSum = RenormalizationSum + LocalDistribution;
-   }
- }
- double CrossSigmaSum = (DS * DT) * DoubleSimpsonSum;
- double DistributionSum = (DS * DT) * RenormalizationSum;
- // If the renormalization itself are zero, return zero, since the first integral will also the zero.
- if(DistributionSum == 0.0)
-   return 0;
- else
-   return CrossSigmaSum / DistributionSum;
+    double DDT = ElementDistribution.GetThermalStep();
+    double DDS = ElementDistribution.GetStraggStep();
+    double DTmin = ElementDistribution.GetThermalMin();
+    double DTmax = ElementDistribution.GetThermalMax();
+    double DSmin = ElementDistribution.GetStraggMin();
+    double DSmax = ElementDistribution.GetStraggMax();
+
+    unsigned int Tsteps = std::abs(DTmax - DTmin) < 1e-9 ? 0 : std::floor(std::abs((DTmax - DTmin) / DDT));
+    unsigned int Ssteps = std::abs(DSmax - DSmin) < 1e-9 ? 0 : std::floor(std::abs((DSmax - DSmin) / DDS));
+
+    double Tmin = DTmin + DSmin;
+    double Tmax = DTmax + DSmax;
+    double Smin = DTmin + DSmin;
+    double Smax = DTmax + DSmax;
+    double DT = std::abs(DTmax - DTmin) < 1e-9 ? DDT : DDT * (Tmax - Tmin) / (DTmax - DTmin);
+    double DS = std::abs(DSmax - DSmin) < 1e-9 ? DDS : DDS * (Smax - Smin) / (DSmax - DSmin);
+
+    if (Tsteps == 0) { Tmin = 0; Tmax = 0; }
+    if (Ssteps == 0) { Smin = 0; Smax = 0; }
+
+    // Calculado uma única vez por camada/energia
+    double LocalStoppingPower = LocalSample.Item(LayerNumber).EvaluateBragg(Energy);
+    if (LocalStoppingPower == 0.0)
+        return 0.0;
+
+    double DoubleSimpsonSum = 0.0;
+    double RenormalizationSum = 0.0;
+
+    for (unsigned int i = 0; i <= Ssteps; i++)
+    {
+        double S = Smin + i * DS;
+        // Calculado uma única vez por passo de straggling S
+        double LocalSigma = this->EvaluateSigma(LayerNumber, Energy - S);
+
+        for (unsigned int j = 0; j <= Tsteps; j++)
+        {
+            double T = Tmin + j * DT;
+            double LocalDistribution = ElementDistribution.GetValue(S - T, T);
+            DoubleSimpsonSum += LocalDistribution * LocalSigma;
+            RenormalizationSum += LocalDistribution;
+        }
+    }
+
+    if (RenormalizationSum == 0.0)
+        return 0.0;
+
+    // (DS * DT) cancela-se na razão CrossSigmaSum / DistributionSum
+    return (DoubleSimpsonSum / LocalStoppingPower) / RenormalizationSum;
 }
+
 
 double Yield::EvaluateSigma(int LayerNumber, double Energy)
 {
@@ -1843,12 +1816,13 @@ bool ReactionProfiling::ReactionWorker(ThreadWorker& tw, int MaximumSteps)
    double KL   = LocalSample.Item(CurrentLayer).GetK(tw.EM);
    double Beta = LocalSample.Item(CurrentLayer).GetBeta(tw.EM);
    double XiL = LocalSample.Item(CurrentLayer).GetXi(tw.EM);
-   // Handle the choose between Bohr or Vavilov Variance Limit
+   // Handle the choice between Bohr or Vavilov Variance Limit
    double LV = (DefaultConvolution > 0) ? tw.VV : tw.GV;
-   // Apply the Gaussian condition
-   bool AlwaysGaussian = (DefaultConvolution%2 == 0) ? true : false;  
+   // Apply the Gaussian condition (Modo 2 = Gaussian Only; Modo 0 também é par, por isso verifique explicitamente == 2 se quiser evitar conflito)
+   bool AlwaysGaussian = (DefaultConvolution == 2);
+   bool UsePureVavilov = (DefaultConvolution == 3);
    // Extract the distribution values
-   if(tw.ThreadDistribution.SetDistribution(tw.Xi,Beta,tw.K*0.99+KL*0.01,DEML,LV,DefaultGauss,DefaultVavilovMoyal,DefaultVavilovEdgeworth,DefaultVavilovAiry,DefaultLandau,AlwaysGaussian))
+   if(tw.ThreadDistribution.SetDistribution(tw.Xi,Beta,tw.K*0.99+KL*0.01,DEML,LV,DefaultGauss,DefaultVavilovMoyal,DefaultVavilovEdgeworth,DefaultVavilovAiry,DefaultLandau,AlwaysGaussian,UsePureVavilov))
    {
    // Compute the Yields, adding the partial yield of each element, layer by layer
     std::vector<double> YieldsAtLayer = tw.ThreadResults.SetValue(LocalRessonance,tw.ThreadDistribution,CurrentLayer,tw.EM,DEML);

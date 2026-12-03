@@ -612,3 +612,168 @@ double DiracFunction::Dirac(double x)
    return 0;
  }
 }
+
+// Exact Vavilov Function via Schorr's Fourier Series (CERNLIB G115 / ROOT)
+// Com regularização Gaussiana para regime não-relativístico (beta^2 * kappa << 1)
+void VavilovFunction::InitFourier(double kappa, double beta2)
+{
+    const double pi = 3.14159265358979323846;
+    const double euler = 0.57721566490153286061;
+
+    // Desvio padrão na variável de Landau lambda_L
+    double sigma = std::sqrt((1.0 - 0.5 * beta2) / kappa);
+    double lambda_mean = -1.0 + euler - beta2 - std::log(kappa);
+
+    // Limites em lambda_L com margem suficiente para evitar aliasing periódico
+    double l_min = std::min(-4.5, lambda_mean - 4.5 * sigma);
+    double l_max = std::max(30.0, lambda_mean + 6.5 * sigma);
+
+    // Período T estendido para garantir que a cauda decai a zero antes de repetir
+    T0 = l_min - 2.0;
+    T1 = l_max + 5.0;
+    T = T1 - T0;
+    Omega = 2.0 * pi / T;
+    X0 = 0.5 * (T0 + T1);
+
+    // Regularização Gaussiana no espaço de frequências (em unidades de lambda_L):
+    // Suprime a singularidade delta de 0-colisões (exp(-kappa)) quando beta^2 * kappa -> 0,
+    // eliminando os anéis do kernel de Dirichlet sem alterar a média nem a assimetria.
+    // Para kappa >= 1, o decaimento natural de Schorr já domina e sigma_reg tende a 0.
+    double sigma_reg = (kappa < 1.0) ? 0.35 * std::sqrt(1.0 - kappa) : 0.05;
+
+    // A frequência de corte adapta-se ao amortecimento Gaussiano (exp(-0.5 * (y * sigma_reg)^2) < 1e-6)
+    double y_cutoff = std::max(25.0, 5.5 / std::max(sigma_reg, 0.1));
+    NTerms = static_cast<int>(std::ceil(y_cutoff / Omega));
+    NTerms = std::max(128, std::min(NTerms, 2048));
+
+    A.assign(NTerms + 1, 0.0);
+    B.assign(NTerms + 1, 0.0);
+
+    double x = kappa * (1.0 + beta2 * euler);
+    double norm = 2.0 / T;
+
+    A[0] = 1.0 / T;
+    B[0] = 0.0;
+
+    for (int n = 1; n <= NTerms; ++n) {
+        double y = n * Omega;
+        double yk = y / kappa;
+
+        double ci = 0.0, si = 0.0;
+        if (yk <= 12.0) {
+            // Série de Taylor para Ci(yk) e Si(yk)
+            double term = 1.0;
+            double sum_c = 0.0;
+            double sum_s = yk;
+            double yk2 = yk * yk;
+            for (int m = 1; m <= 50; ++m) {
+                term *= -yk2 / ((2.0 * m - 1.0) * (2.0 * m));
+                sum_c += term / (2.0 * m);
+                sum_s += term * yk / (2.0 * m + 1.0);
+                if (std::abs(term) < 1e-16) break;
+            }
+            ci = euler + std::log(yk) + sum_c;
+            si = sum_s;
+        } else {
+            // Expansão assintótica para yk > 12
+            double inv = 1.0 / yk;
+            double inv2 = inv * inv;
+            double f = inv * (1.0 - 2.0 * inv2 + 24.0 * inv2 * inv2 - 720.0 * inv2 * inv2 * inv2);
+            double g = inv2 * (1.0 - 6.0 * inv2 + 120.0 * inv2 * inv2 - 5040.0 * inv2 * inv2 * inv2);
+            ci = f * std::sin(yk) - g * std::cos(yk);
+            si = 0.5 * pi - f * std::cos(yk) - g * std::sin(yk);
+        }
+
+        // Função característica de Schorr (1974) na variável de Landau lambda_L
+        double re_phi = x + kappa * (std::cos(yk) - 1.0 + yk * (si - 0.5 * pi))
+                          + beta2 * kappa * (ci - euler - std::log(yk));
+        double im_phi = kappa * (std::sin(yk) - yk * ci)
+                      + beta2 * kappa * (0.5 * pi - si);
+
+        // Amortecimento Gaussiano analítico (convolução com resolução intrínseca)
+        double damping = std::exp(-0.5 * y * y * sigma_reg * sigma_reg);
+        double mag = std::exp(re_phi) * damping;
+
+        double dr = mag * std::cos(im_phi);
+        double di = mag * std::sin(im_phi);
+
+        // Translação para o centro X0 do intervalo [T0, T1]
+        double arg = y * X0;
+        double cos_arg = std::cos(arg);
+        double sin_arg = std::sin(arg);
+
+        A[n] =  norm * (dr * cos_arg - di * sin_arg);
+        B[n] = -norm * (dr * sin_arg + di * cos_arg);
+    }
+
+    // Restaura limites de avaliação útil
+    T0 = l_min;
+    T1 = l_max;
+}
+
+
+double VavilovFunction::VavilovPDF(double lambda_L) const
+{
+    if (NTerms == 0 || lambda_L < T0 || lambda_L > T1) {
+        return 0.0;
+    }
+
+    double dx = lambda_L - X0;
+    double step_angle = Omega * dx;
+    double cos_step = std::cos(step_angle);
+    double sin_step = std::sin(step_angle);
+
+    double c = 1.0, s = 0.0;
+    double sum = A[0];
+
+    for (int n = 1; n <= NTerms; ++n) {
+        double c_next = c * cos_step - s * sin_step;
+        double s_next = s * cos_step + c * sin_step;
+        c = c_next;
+        s = s_next;
+        sum += A[n] * c + B[n] * s;
+    }
+
+    return (sum > 0.0) ? sum : 0.0;
+}
+
+void VavilovFunction::SetVavilovStep(double xi, double beta, double k, double DEM, unsigned int numberstep, bool TrimNegative)
+{
+    const double euler = 0.57721566490153286061;
+
+    VXi = xi;
+    VBeta = beta;
+    VK = k;
+    VDEM = DEM;
+
+    // Proteção de domínio físico
+    double k_eff = std::max(k, 0.01);
+    this->InitFourier(k_eff, beta * beta);
+
+    // Conversão de lambda_L para energia E:
+    // lambda_L = (E - DEM)/xi - 1 + euler - beta^2 - log(k)
+    // E = xi * (lambda_L + 1 - euler + beta^2 + log(k)) + DEM
+    double shift = 1.0 - euler + beta * beta + std::log(k_eff);
+
+    double lambdastep = (T1 - T0) / static_cast<double>(numberstep);
+    VavilovStep = xi * lambdastep;
+    VavilovMinimum = xi * (T0 + shift) + DEM;
+    VavilovMaximum = xi * (T1 + shift) + DEM;
+
+    // Limite máximo de passo para resolver ressonâncias estreitas sem aliasing
+    if (VavilovStep > 0.02 && (VavilovMaximum - VavilovMinimum) > 0.02) {
+        VavilovStep = 0.02;
+    }
+
+    if ((VavilovMinimum < 0.0) && TrimNegative) {
+        VavilovMinimum = 0.0;
+    }
+}
+
+double VavilovFunction::GetValue(double AtEnergy) const
+{
+    const double euler = 0.57721566490153286061;
+    double k_eff = std::max(VK, 0.01);
+    double lambda_L = (AtEnergy - VDEM) / VXi - 1.0 + euler - VBeta * VBeta - std::log(k_eff);
+    return this->VavilovPDF(lambda_L);
+}

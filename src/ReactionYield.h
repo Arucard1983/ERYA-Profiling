@@ -67,6 +67,7 @@ VavilovEdgeworthFunction StraggEdgeworth;
 VavilovAiryFunction StraggAiry;
 VavilovMoyalFunction StraggMoyal;
 DiracFunction StraggDirac,ThermalDirac;
+VavilovFunction StraggVavilov;
 unsigned int PDMode;
 bool IsDefined;
 wxString ErrorMessage;
@@ -78,7 +79,7 @@ double GetThermalDoppler(double AtEnergy, double TargetMolarMass);
 double GetThermalVariance(){return std::sqrt(AverageBeamResolution*AverageBeamResolution + AverageDopplerEnergy * AverageDopplerEnergy);};
 bool CheckValidity(){return IsDefined;}
 wxString GetErrorMessage(){return ErrorMessage;}
-bool SetDistribution(double xi, double beta, double k, double DEM, double VEM, unsigned int Gauss, unsigned int Moyal, unsigned int Edgeworth, unsigned int Airy, unsigned int Landau, bool StrictGaussian);
+bool SetDistribution(double xi, double beta, double k, double DEM, double VEM, unsigned int Gauss, unsigned int Moyal, unsigned int Edgeworth, unsigned int Airy, unsigned int Landau, bool StrictGaussian, bool PureVavilov);
 double GetStraggStep(){return StraggStep;};
 double GetStraggMin(){return StraggMinimum;};
 double GetStraggMax(){return StraggMaximum;};
