@@ -444,7 +444,7 @@ bool PhysicsDistribution::SetDistribution(double xi, double beta, double k, doub
         PDMode = 1 + VarianceMode;
         return true;
     }
-    else if (k < 0.31)
+        else if (k < 0.25)
     {
         StraggMoyal = VavilovMoyalFunction();
         StraggMoyal.SetMoyalStep(xi, beta, k, DEM, Moyal, false);
@@ -452,6 +452,20 @@ bool PhysicsDistribution::SetDistribution(double xi, double beta, double k, doub
         StraggMaximum = StraggMoyal.GetMoyalMaximum();
         StraggMinimum = StraggMoyal.GetMoyalMinimum();
         PDMode = 2 + VarianceMode;
+        return true;
+    }
+    else if (k <= 0.35) // Zona de blending suave Moyal -> Airy
+    {
+        double k_moyal = std::min(k, 0.309);
+        StraggMoyal = VavilovMoyalFunction();
+        StraggMoyal.SetMoyalStep(xi, beta, k_moyal, DEM, Moyal, false);
+        StraggAiry = VavilovAiryFunction();
+        StraggAiry.SetAiryStep(xi, beta, k, DEM, Airy, false);
+        StraggStep = std::min(StraggMoyal.GetMoyalStep(), StraggAiry.GetAiryStep());
+        StraggMinimum = std::min(StraggMoyal.GetMoyalMinimum(), StraggAiry.GetAiryMinimum());
+        StraggMaximum = std::max(StraggMoyal.GetMoyalMaximum(), StraggAiry.GetAiryMaximum());
+        BlendWeight = (k - 0.25) / 0.10; 
+        PDMode = 13 + VarianceMode;
         return true;
     }
     else if (k < 10.0)
@@ -462,16 +476,6 @@ bool PhysicsDistribution::SetDistribution(double xi, double beta, double k, doub
         StraggMaximum = StraggAiry.GetAiryMaximum();
         StraggMinimum = StraggAiry.GetAiryMinimum();
         PDMode = 3 + VarianceMode;
-        return true;
-    }
-    else if (k < 22.0)
-    {
-        StraggEdgeworth = VavilovEdgeworthFunction();
-        StraggEdgeworth.SetEdgeworthStep(xi, beta, k, DEM, Edgeworth, false);
-        StraggStep = StraggEdgeworth.GetEdgeworthStep();
-        StraggMaximum = StraggEdgeworth.GetEdgeworthMaximum();
-        StraggMinimum = StraggEdgeworth.GetEdgeworthMinimum();
-        PDMode = 4 + VarianceMode;
         return true;
     }
     else
@@ -499,7 +503,9 @@ double PhysicsDistribution::GetValue(double StraggEnergy, double ThermalEnergy)
         case 10: return ThermalFunction.GetValue(ThermalEnergy) * StraggEdgeworth.GetValue(StraggEnergy);
         case 11: return ThermalFunction.GetValue(ThermalEnergy) * StraggGauss.GetValue(StraggEnergy);
         case 12: return ThermalDirac.GetValue(ThermalEnergy)    * StraggVavilov.GetValue(StraggEnergy);
+        case 13: return ThermalDirac.GetValue(ThermalEnergy)    * ((1.0 - BlendWeight) * StraggMoyal.GetValue(StraggEnergy) + BlendWeight * StraggAiry.GetValue(StraggEnergy));
         case 18: return ThermalFunction.GetValue(ThermalEnergy) * StraggVavilov.GetValue(StraggEnergy);
+        case 19: return ThermalFunction.GetValue(ThermalEnergy) * ((1.0 - BlendWeight) * StraggMoyal.GetValue(StraggEnergy) + BlendWeight * StraggAiry.GetValue(StraggEnergy));
         default: return 0.0;
     }
 }
@@ -1821,8 +1827,10 @@ bool ReactionProfiling::ReactionWorker(ThreadWorker& tw, int MaximumSteps)
    // Apply the Gaussian condition (Modo 2 = Gaussian Only; Modo 0 também é par, por isso verifique explicitamente == 2 se quiser evitar conflito)
    bool AlwaysGaussian = (DefaultConvolution == 2);
    bool UsePureVavilov = (DefaultConvolution == 3);
+   
+    double effective_k = (j == 0 || tw.Xi <= 0.0) ? 0.0 : (tw.K * 0.99 + KL * 0.01);
    // Extract the distribution values
-   if(tw.ThreadDistribution.SetDistribution(tw.Xi,Beta,tw.K*0.99+KL*0.01,DEML,LV,DefaultGauss,DefaultVavilovMoyal,DefaultVavilovEdgeworth,DefaultVavilovAiry,DefaultLandau,AlwaysGaussian,UsePureVavilov))
+   if(tw.ThreadDistribution.SetDistribution(tw.Xi, Beta, effective_k, DEML, LV, DefaultGauss, DefaultVavilovMoyal, DefaultVavilovEdgeworth, DefaultVavilovAiry, DefaultLandau, AlwaysGaussian, UsePureVavilov))
    {
    // Compute the Yields, adding the partial yield of each element, layer by layer
     std::vector<double> YieldsAtLayer = tw.ThreadResults.SetValue(LocalRessonance,tw.ThreadDistribution,CurrentLayer,tw.EM,DEML);

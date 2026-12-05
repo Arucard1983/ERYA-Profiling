@@ -61,6 +61,7 @@ class PhysicsDistribution
 private:
 double AverageBeamResolution, ThermalDopplerEnergy, AverageDopplerEnergy;
 double ThermalStep,ThermalMinimum,ThermalMaximum,StraggStep,StraggMinimum,StraggMaximum;
+double BlendWeight;
 GaussFunction ThermalFunction,StraggGauss;
 LandauFunction StraggLandau;
 VavilovEdgeworthFunction StraggEdgeworth;

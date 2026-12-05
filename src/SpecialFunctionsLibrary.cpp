@@ -468,8 +468,9 @@ void VavilovAiryFunction::SetAiryStep(double xi, double beta, double k, double D
  double deltamax = eta*(tp-a*a);
  double lambdastep = 1.0/numberstep;
  // Define the Function Domain
+ double tail_factor = (VAk < 1.5) ? (2.5 / std::sqrt(VAk)) : 1.0;
  AiryMinimum = DEM + deltafix;
- AiryMaximum = DEM - deltamax - deltafix;
+ AiryMaximum = DEM - (deltamax + deltafix) * tail_factor;
  AiryStep = VAxi * lambdastep;
  // Cut negative minimum values
  if((AiryMinimum - DEM) < 0 && TrimNegative)
@@ -555,18 +556,6 @@ double VavilovAiryFunction::VA(double delta, double xi, double beta, double k)
  double f = (this->Airy(t) + phi1 * k * this->DAiry(t)) * std::exp(k * (1.0 + beta*beta*euler) + a*t-(a*a*a)/3) / (eta * std::sqrt(k));
  return (f>0) ? f : 0.0;
 }
-
-// Evaluate the Airy approximation value of Vavilov distribution
-//double VavilovAiryFunction::VA(double delta, double xi, double beta, double k)
-//{
- // Set the following model parameters
-// double eta = (xi * std::pow((1 - (2*VAbeta*VAbeta)/3),1.0/3.0))/(std::pow(2.0*VAk,2.0/3.0));
-// double a = (std::pow(2.0*VAk,1.0/3.0) * (1 - (VAbeta*VAbeta)/2)) / (std::pow((1 - (2.0*VAbeta*VAbeta)/3.0),2.0/3.0));
-// double t = delta / eta + a*a;
-//double f = this->Airy(t) * std::exp(a*t-(a*a*a)/3) / eta;
-// return (f>0) ? f : 0.0;
-//}
-
 
 // Return the distribution value in terms of energy
 double VavilovAiryFunction::GetValue(double AtEnergy)
